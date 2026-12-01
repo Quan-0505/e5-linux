@@ -327,6 +327,12 @@ jobs:
           bash tools/ci-logic-checks.sh
       - name: Build ARM64 toolchain container
         run: docker build -t e5-mainline-build upstream/
+      - name: Build ARM64 packaging tools container
+        # make-flash-bundle.sh / build-rootfs.sh / magisk/build.sh all run
+        # `docker run --platform linux/arm64 e5-private-arm64-tools:3.22`;
+        # that tag used to exist only on the author's machine, so the
+        # assemble step failed with docker exit 125 in CI.
+        run: docker build --platform linux/arm64 -t e5-private-arm64-tools:3.22 -f openwrt/tools.Dockerfile openwrt
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: rust-daed-e5-${{ github.run_id }}-${{ github.run_attempt }}
