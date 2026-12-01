@@ -158,7 +158,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: Quan-0505/rust-daed
-          ref: 34c3962ba80672b68b39746ae076d65c538cb478
+          ref: 84abb989f7576eca4b95ca1ad8a8726b0d739f26
           path: e5-linux/rust-daed
           persist-credentials: false
       - name: Verify pinned Rust source
