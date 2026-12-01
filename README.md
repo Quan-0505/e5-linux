@@ -4,7 +4,7 @@
 
 **把 E5 变成随身 5G 路由器 · 内置存储安装 · Rust daed · 节点小宝 · GitHub Actions 构建**
 
-[![Build](https://img.shields.io/github/actions/workflow/status/Quan-0505/e5-linux/e5-kdae-release.yml?branch=main&label=Build&style=flat-square)](https://github.com/Quan-0505/e5-linux/actions/workflows/e5-kdae-release.yml)
+[![Build](https://img.shields.io/github/actions/workflow/status/Quan-0505/e5-linux/e5-rust-daed-release.yml?branch=main&label=Build&style=flat-square)](https://github.com/Quan-0505/e5-linux/actions/workflows/e5-rust-daed-release.yml)
 [![Release](https://img.shields.io/github/v/release/Quan-0505/e5-linux?style=flat-square&label=Release)](https://github.com/Quan-0505/e5-linux/releases/latest)
 [![OpenWrt](https://img.shields.io/badge/OpenWrt-25.12.6-00b5e2?style=flat-square)](https://openwrt.org/)
 [![Kernel](https://img.shields.io/badge/Linux-6.18_LTS-orange?style=flat-square)](https://github.com/sprd-linux-devs/linux/tree/e5-6.18)
@@ -86,7 +86,7 @@ daed 的 DNS、直连/代理策略和节点小宝的转发/回程路由需要按
 - 保持原分区容量，恢复设备自己的配置及运行文件，额外保留 daed 与节点小宝数据。
 - 不重新缩容、不修改 GPT；自行安装的其他软件包和未列入保留清单的文件需要另外备份。
 
-单根内置系统更新没有 TF 双系统分区的自动回退能力，写入期间应保持供电。详见[内置升级与恢复说明](docs/INTERNAL-UPGRADE-RESTORE.zh-CN.md)和[代理及节点小宝数据保留说明](docs/KDAE-NODEBABY.zh-CN.md)。
+单根内置系统更新没有 TF 双系统分区的自动回退能力，写入期间应保持供电。详见[内置升级与恢复说明](docs/INTERNAL-UPGRADE-RESTORE.zh-CN.md)和[代理及节点小宝数据保留说明](docs/RUST-DAED-NODEBABY.zh-CN.md)。
 
 ### 登录与系统切换
 
@@ -121,7 +121,7 @@ CI 成功表示构建及所列检查通过，不能代替特定设备上的蜂�
 
 - [内置分区原理与安装流程](docs/INTERNAL-PARTITION-SYSTEM-20261012.zh-CN.md)
 - [DAED 屏幕适配说明](docs/E5-DAED-INFOSCREEN.zh-CN.md)
-- [KDAE 与节点小宝集成](docs/KDAE-NODEBABY.zh-CN.md)
+- [Rust daed 与节点小宝集成](docs/RUST-DAED-NODEBABY.zh-CN.md)
 - [上游技术说明（中文）](README.upstream.zh-CN.md) / [English](README.upstream.en.md)
 
 <a id="credits"></a>
@@ -137,4 +137,4 @@ CI 成功表示构建及所列检查通过，不能代替特定设备上的蜂�
 - **[daeuniverse](https://github.com/daeuniverse)**、**[ksong008/DaeNext](https://github.com/ksong008/DaeNext)**、**[ksong008/DaedNext](https://github.com/ksong008/DaedNext)**：eBPF 透明代理引擎和管理界面的基础工作；本仓库通过 [rust-daed](https://github.com/Quan-0505/rust-daed) 集成。
 - 所有提交修复、文档、测试结果及问题反馈的贡献者。
 
-本仓库脚本沿用 [MIT 许可](LICENSE)；Linux、KDAE 及其他组件分别遵循各自原有许可，版权与致谢均予以保留。节点小宝采用[官方软件](https://iepose.com/)，按其官方授权与服务条款使用，不将其列为本仓库的开源组件。
+本仓库脚本沿用 [MIT 许可](LICENSE)；Linux、Rust daed 及其他组件分别遵循各自原有许可，版权与致谢均予以保留。节点小宝采用[官方软件](https://iepose.com/)，按其官方授权与服务条款使用，不将其列为本仓库的开源组件。
