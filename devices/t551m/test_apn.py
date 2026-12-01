@@ -208,7 +208,7 @@ proto_modemmanager_teardown() {
             if path.name == 'ui-cleanup.py':
                 return {'cleanup':lambda root:None}
             if path.parent.name == 'infoscreen':
-                return {'stage':lambda root:None}
+                return {'stage':lambda root, profile=None:None}
             return real_run(str(path))
         with patch.dict(globals_, PACKAGES={}), patch.object(runpy, 'run_path', side_effect=staged_script), patch.dict(os.environ,E5_UI_CACHE=str(self.root/'cache')):
             for model in ('e5', 't551m', 'm8'):
