@@ -415,7 +415,6 @@ jobs:
         env:
           E5_MAINLINE: '1'
           E5_VARIANT: ${{ inputs.variant || 'standard' }}
-          E5_TOOLS_BUILD_IMAGE: e5-mainline-build
           UNISOC_LPAC_APKS: ${{ github.workspace }}/e5-linux/work/lpac
         run: |
           set -o pipefail
