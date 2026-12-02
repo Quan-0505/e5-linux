@@ -134,6 +134,7 @@ def main():
     runpy.run_path(str(TOP / 'openwrt/stage-lpac.py'))['install'](root, a.lpac_apks, a.apk_image)
     runpy.run_path(str(TOP / 'tools/stage-flow-offload.py'))['stage'](root)
     runpy.run_path(str(TOP / 'tools/stage-ntp.py'))['stage'](root)
+    runpy.run_path(str(TOP / 'tools/stage-package-manager.py'))['stage'](root)
     # The SMS forward signs DingTalk webhooks with the openssl CLI and sends SMTP
     # through msmtp; the clean base carries the backend files without the packages.
     # (downloads.openwrt.org interrupts mid-index often enough that the same
@@ -317,6 +318,8 @@ def main():
 
 
 def audit(root, profile, release):
+    menus = [json.loads(p.read_text()) for p in (root/'usr/share/luci/menu.d').glob('*.json')]
+    assert any('admin/vpn' in menu for menu in menus), 'Missing LuCI parent for later VPN plugin installs'
     runpy.run_path(str(TOP/'openwrt/stage-lpac.py'))['audit'](root)
     for name in ('usr/sbin/unisoc-ra-renew','etc/init.d/unisoc-ra-renew'):
         assert (root/name).read_bytes() == (TOP/'openwrt/overlay'/name).read_bytes().replace(b'\r\n',b'\n'), name

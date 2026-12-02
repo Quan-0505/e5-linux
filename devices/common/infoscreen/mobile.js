@@ -492,10 +492,9 @@ window.T551M = (() => {
         const lockPower = words({ charging: '充电中', discharging: '电池供电', full: '已充满', not_charging: '已停充' }[chargeState(lockBat)] || '电池', 'Battery');
         setText('lock-power', (lockBat.capacity == null ? '--' : lockBat.capacity + '%') + ' · ' + lockPower);
         if (screenLocked) usage();
-        if (first) {
-            // Page restart must restore a physically responsive panel too.
-            powerQueue = powerQueue.catch(() => {}).then(() => post('backlight', {level: config.brightness || 120}));
-        }
+        // The native session restores saved brightness before starting Cog.
+        // A second startup RPC here can overtake a power key pressed while
+        // the first status reply is still arriving.
     }
     function resetGesture() {
         cancelAnimationFrame(gestureFrame);

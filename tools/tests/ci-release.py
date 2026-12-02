@@ -39,6 +39,22 @@ SCREEN_FILES.update({'phone/' + p.name: 'etc/e5-infoscreen/plugins/phone/' + p.n
                      for p in (SHARED / 'phone').iterdir() if p.is_file()})
 
 
+class ScreenNativeCI(unittest.TestCase):
+    def test_sdk_is_used_before_ephemeral_cleanup_and_artifacts_cached(self):
+        workflow=(TOP/'.github/workflows/e5-rust-daed-release.yml').read_text(encoding='utf-8')
+        self.assertLess(workflow.index('python3 devices/common/build-screen-native.py'),
+                        workflow.index('docker volume rm e5-openwrt-src'))
+        self.assertLess(workflow.index('sh openwrt/build-screen-wayland.sh'),
+                        workflow.index('python3 devices/common/build-screen-native.py'))
+        self.assertEqual(workflow.count('            e5-linux/out/native-screen/'),2)
+        self.assertLess(workflow.index('python3 devices/t551m/test_screen_runtime.py -v'),
+                        workflow.index('docker volume rm e5-openwrt-src'))
+        self.assertIn("'e5-linux/devices/common/infoscreen/native/*.c'",workflow)
+        self.assertIn("'e5-linux/devices/common/infoscreen/native/*.h'",workflow)
+        runtime=(TOP/'openwrt/overlay/etc/init.d/e5-voice-audio').read_text()
+        self.assertNotIn('python3',runtime)
+        self.assertIn('/usr/libexec/e5-voice-native',runtime)
+
 
 class Bootstrap(unittest.TestCase):
     def test_boot_strips_payload_and_preserves_avb(self):
@@ -124,7 +140,7 @@ class RootAudit(unittest.TestCase):
             files['etc/e5/wifi-sae.build-id'] = (wifi_id + '\n').encode()
             files['lib/netifd/hostapd-unisoc.sh'] = (TOP / 'openwrt/hostapd-unisoc.sh').read_bytes()
             files['usr/share/ucode/wifi/unisoc-sae.uc'] = (TOP / 'openwrt/hostapd-unisoc.uc').read_bytes()
-            for name in ('vendor-start.sh', 'e5-modem-coldboot'):
+            for name in ('vendor-start.sh', 'e5-modem-coldboot', 'e5-next-boot'):
                 (top / 'rootfs/overlay/opt/e5' / name).write_bytes(b'startup fixture')
                 files = {**files, 'opt/e5/' + name: b'startup fixture'}
             for source in SCREEN_FILES:
@@ -138,6 +154,9 @@ class RootAudit(unittest.TestCase):
                 (top / kernel_out).mkdir(parents=True)
                 (top / kernel_out / 'kernel.release').write_text('6.18-e5\n')
                 (top / 'upstream/out-release/kernel.release').write_text('wrong-default\n')
+            service=top/'openwrt/overlay/etc/init.d/e5-boot-ok'
+            service.parent.mkdir(parents=True,exist_ok=True);service.write_bytes(b'boot-success fixture')
+            files={**files,'etc/init.d/e5-boot-ok':service.read_bytes()}
             for name in ('openwrt/src/modem-loader-patch.c', 'devices/common/build-modem-loader.py'):
                 target = top/name; target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((TOP/name).read_bytes())

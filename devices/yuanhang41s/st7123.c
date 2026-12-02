@@ -9,6 +9,7 @@
 #include <linux/gpio/consumer.h>
 #include <linux/input.h>
 #include <linux/input/mt.h>
+#include <linux/input/yuanhang41s-panel.h>
 #include <linux/interrupt.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
@@ -251,7 +252,14 @@ static int st_open(struct input_dev *input)
 	int ret;
 
 	mutex_lock(&ts->lock);
-	ret = st_reg(ts, 2, &control, 1, true);
+	/* This RAM-only TDDI shares the panel's power/reset lifecycle. Input
+	 * uninhibit follows panel prepare even without system suspend. Like the
+	 * factory sitronix_ts_resume(), restore RAM before waking scan/IRQ; a
+	 * successful SPI read alone does not mean firmware survived panel off.
+	 */
+	ret = st_download(ts);
+	if (!ret)
+		ret = st_reg(ts, 2, &control, 1, true);
 	if (!ret) {
 		control &= ~BIT(1);
 		ret = st_reg(ts, 2, &control, 1, false);
@@ -261,6 +269,8 @@ static int st_open(struct input_dev *input)
 	mutex_unlock(&ts->lock);
 	if (!ret)
 		enable_irq(ts->spi->irq);
+	else
+		dev_err(&ts->spi->dev, "touch wake failed: %d\n", ret);
 	return ret;
 }
 
@@ -294,6 +304,14 @@ static int st_probe(struct spi_device *spi)
 	u8 resolution[4];
 	u16 width, height;
 	int ret;
+	const char *args = NULL;
+	enum yh41s_panel panel;
+
+	of_property_read_string(of_chosen, "bootargs", &args);
+	panel = yh41s_touch_panel(args);
+	if (panel == YH41S_TONGXINGDA || panel == YH41S_EASYQUICK ||
+	    panel == YH41S_OTHER_CHIPONE)
+		return -ENODEV;
 
 	ts = devm_kzalloc(dev, sizeof(*ts), GFP_KERNEL);
 	if (!ts)
@@ -369,14 +387,9 @@ static int st_suspend(struct device *dev)
 static int st_resume(struct device *dev)
 {
 	struct st7123 *ts = dev_get_drvdata(dev);
-	int ret;
 
-	mutex_lock(&ts->lock);
-	ret = st_download(ts);
-	mutex_unlock(&ts->lock);
-	if (!ret && ts->resume_running)
-		ret = st_open(ts->input);
-	return ret;
+	/* Disabled/closed input stays off; its next open restores the RAM. */
+	return ts->resume_running ? st_open(ts->input) : 0;
 }
 
 static DEFINE_SIMPLE_DEV_PM_OPS(st_pm, st_suspend, st_resume);

@@ -209,6 +209,30 @@ def poweroff_charging(display, backlights):
         time.sleep(1)
 
 
+def rearm_charging_boot(root=Path('/')):
+    """An established E5 charging session must not consume its Linux boot try.
+
+    New installs/updates keep their trial rollback until normal boot completes.
+    Never turn an explicit Android/default or a one-shot trial into Linux.
+    """
+    try:
+        if (root / 'etc/e5/device-profile').read_text().strip() != 'e5':
+            return False
+        if (root / 'etc/e5linux/default-boot').read_text().strip() != 'linux':
+            return False
+        if any((root / 'etc/e5' / n).exists() for n in ('part-trial', 'sd-trial')):
+            return False
+        if ' e5.openwrt=' in ' ' + (root / 'proc/cmdline').read_text():
+            return False
+        subprocess.run([str(root / 'opt/e5/e5-next-boot'), '--rearm'],
+                       check=True, capture_output=True, text=True, timeout=5)
+        print('charge-mode: established Linux charging boot re-armed', flush=True)
+        return True
+    except (OSError, subprocess.SubprocessError) as error:
+        print('charge-mode: charging boot re-arm unavailable: ' + str(error), flush=True)
+        return False
+
+
 def run():
     commandline = (SYS / 'firmware/devicetree/base/chosen/bootargs').read_text()
     if not charger_boot(commandline) or Path('/tmp/.failsafe').exists():
@@ -237,6 +261,7 @@ def run():
             path.write_text('0\n')
         report('charging', 'waiting for a 1.5 second power press')
         display = open_display(backlights)
+        rearm_charging_boot()
         reason = wait_for_power(keys, display)
         if reason == 'cable-removed':
             resume = False

@@ -639,8 +639,8 @@ fi
 python3 /in/feature-source/tools/stage-flow-offload.py --root $R
 python3 /in/feature-source/tools/stage-ra-renew.py --root $R
 python3 /in/feature-source/tools/stage-ntp.py --root $R
+python3 /in/feature-source/tools/stage-package-manager.py --root $R
 python3 /in/feature-source/installer/stage-ota.py --root $R
-python3 /in/feature-source/tools/release-ui-policy.py --root $R
 python3 /in/euicc-source/openwrt/stage-lpac.py --root $R --artifacts /in/lpac
 ln -snf ../init.d/appdpi "$R/etc/rc.d/S95appdpi"
 ln -snf ../init.d/appdpi "$R/etc/rc.d/K10appdpi"
