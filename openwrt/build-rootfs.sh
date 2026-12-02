@@ -301,7 +301,7 @@ VERSION=$(python3 "$TOP/tools/release-identity.py" --profile e5 \
 
 docker run --rm --platform linux/arm64 \
     -v "$OVERLAY":/in/overlay:ro -v "$TOP/rootfs/overlay/opt/e5":/in/opt-e5:ro \
-    -v "$MODEM_LOADER_PATCH":/in/modem-loader-patch:ro \
+    -v "$MODEM_LOADER_PATCH":/in/modem-loader-patch:ro -e MODEM_LOADER_CC="${MODEM_LOADER_CC:-$(case "$(uname -m)" in aarch64|arm64) echo gcc ;; *) echo aarch64-linux-gnu-gcc ;; esac)}" \
     -v "$WORK/release.json":/in/release.json:ro \
     -v "$TOP":/in/feature-source:ro -v "$WORK/..":/in/feature-source/work:ro -e E5_FEATURES="$FEATURES" -e E5_VARIANT="${E5_VARIANT:-standard}" -e E5_UI_CACHE=/tmp/e5-ui-cache \
     -e E5_INFOSCREEN=/in/infoscreen -e E5_INFOSCREEN_PLUGINS=/in/infoscreen-plugins \
