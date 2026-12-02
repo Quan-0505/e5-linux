@@ -116,6 +116,7 @@ with tempfile.TemporaryDirectory(prefix='e5-screen-output-delivery-') as tempora
     script = (TOP / 'openwrt/device-install-image.sh').read_text()
     start = script.index('keep_config() {')
     keep = script[start:script.index('\n}\n', start) + 3].replace('/tmp/e5-img.', str(tmp / 'migration.'))
+    put(third, 'usr/libexec/e5-network-addons-preserve-run', b'#!/bin/sh\nexit 0\n')
     subprocess.run(['sh', '-ec', keep + '\nkeep_config "$1" "$2"', 'test', str(old), str(third)], check=True)
     assert all((third / name).read_bytes() == (new / name).read_bytes() for name in FILES if name != FILES[1])
     for name in ('etc/config/e5-infoscreen', 'etc/config/wireless',
