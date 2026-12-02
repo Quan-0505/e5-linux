@@ -14,7 +14,30 @@ root,rust=map(Path,sys.argv[1:]);lock=json.loads((root/'openwrt/network-addons/l
 assert subprocess.check_output(['git','-C',str(rust),'rev-parse','HEAD'],text=True).strip()==lock['rust_daed_revision']
 PY
 mkdir -p "$OUT"
-python3 "$RUST/scripts/prepare-sources.py" "$OUT/ui"
+if [ ! -d "$OUT/ui" ]; then
+ python3 "$RUST/scripts/prepare-sources.py" "$OUT/ui"
+else
+ python3 - "$RUST" "$OUT/ui" <<'CHECK'
+import hashlib,json,subprocess,sys
+from pathlib import Path
+repo,ui=map(Path,sys.argv[1:]);lock=json.loads((repo/'source/upstream.json').read_text())
+for name,path in [('ui',ui),('core',ui/'DaeNext')]:
+ assert subprocess.check_output(['git','-C',str(path),'rev-parse','HEAD'],text=True).strip()==lock[name]['revision'],name
+expected=set()
+for patch,key,extra in [('sticky-ip-full.patch','sticky_patch_sha256',[]),('sipa-rawip.patch','sipa_rawip_patch_sha256',['--unidiff-zero']),('bpf-lpm-enomem-retry.patch','bpf_lpm_patch_sha256',[])]:
+ p=repo/'patches'/patch
+ assert hashlib.sha256(p.read_bytes()).hexdigest()==lock[key]
+ subprocess.run(['git','-C',str(ui/'DaeNext'),'apply','--reverse','--check',*extra,str(p)],check=True)
+ stats=subprocess.check_output(['git','apply','--numstat',str(p)],text=True)
+ expected.update(line.split('\t',2)[2] for line in stats.splitlines())
+changed=set(subprocess.check_output(['git','-C',str(ui/'DaeNext'),'diff','--name-only','HEAD'],text=True).splitlines())
+changed.update(subprocess.check_output(['git','-C',str(ui/'DaeNext'),'ls-files','--others','--exclude-standard'],text=True).splitlines())
+assert (ui/'DaeNext/crates/dae-outbound-core/src/sticky.rs').read_text().replace('\r\n','\n')==(repo/'source/sticky.rs').read_text().replace('\r\n','\n')
+assert changed==expected,(changed,expected)
+assert not subprocess.check_output(['git','-C',str(ui),'diff','--name-only','HEAD'],text=True).strip()
+print('Verified reusable pinned UI/core and all applied source patches')
+CHECK
+fi
 pnpm --dir "$OUT/ui" install --frozen-lockfile
 pnpm --dir "$OUT/ui" build --filter daed
 pnpm --dir "$OUT/ui" --filter daed check-types

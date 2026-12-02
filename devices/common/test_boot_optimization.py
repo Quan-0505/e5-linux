@@ -16,8 +16,13 @@ class KernelPrepare(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             config=Path(td)/'config';config.write_text(source)
             check(config)
-            config.write_text(source.replace('CONFIG_UCLAMP_TASK=y','CONFIG_UCLAMP_TASK=n'))
-            with self.assertRaisesRegex(ValueError,'UCLAMP_TASK'):check(config)
+            self.assertIn('CONFIG_UCLAMP_TASK=n', source)
+            # UCLAMP is intentionally disabled in the current E5 profile.
+            # Mutate an actual required built-in; reject a missing feature,
+            # rather than performing a no-op replacement on retired defaults.
+            self.assertIn('CONFIG_MEMCG=y', source)
+            config.write_text(source.replace('CONFIG_MEMCG=y','CONFIG_MEMCG=n'))
+            with self.assertRaisesRegex(ValueError,'MEMCG'):check(config)
 
     def test_usb_lifetime_and_module_staging_are_idempotent(self):
         with tempfile.TemporaryDirectory() as td:

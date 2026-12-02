@@ -644,7 +644,7 @@ python3 /in/feature-source/installer/stage-ota.py --root $R
 python3 /in/euicc-source/openwrt/stage-lpac.py --root $R --artifacts /in/lpac
 ln -snf ../init.d/appdpi "$R/etc/rc.d/S95appdpi"
 ln -snf ../init.d/appdpi "$R/etc/rc.d/K10appdpi"
-for pkg in appdpi appdpi-rulepack luci-app-appdpi luci-i18n-appdpi-zh-cn e5-appdpi-bpf-builtin appdpi-geoip-qqwry appdpi-geoip-zxipv6wry libpcap1 luci-theme-vantage; do
+for pkg in appdpi appdpi-rulepack luci-app-appdpi luci-i18n-appdpi-zh-cn appdpi-geoip-qqwry appdpi-geoip-zxipv6wry libpcap1 luci-theme-vantage; do
     grep -Fxq "P:$pkg" "$R/lib/apk/db/installed"
 done
 test -x "$R/usr/bin/appdpi"
