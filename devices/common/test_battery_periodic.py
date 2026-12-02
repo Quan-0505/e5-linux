@@ -121,7 +121,8 @@ int main(void){
  for(int i=0;i<10;i++){raw-=2;tick();}assert(d.cap<800);
  /* Unknown charger type is not an early-return condition in this worker. */
  reset(800);raw=790;charging=online=false;amps=-100000;
- for(int i=0;i<4;i++)tick();assert(d.cap<800);
+ for(int i=0;i<4;i++) { tick(); }
+ assert(d.cap<800);
  /* Transient critical reads must requeue, then recover without a replug. */
  for(int f=1;f<=5;f++){
   reset(40);raw=60;fail=f;tick();assert(d.cap==40&&!saves);
