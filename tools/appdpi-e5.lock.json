@@ -1,0 +1,31 @@
+{
+  "source": "4a39b44d7e9b9f3719ccaed2f7ed050000a8b4e9",
+  "bpf_sha256": "6861fc335e89ac3fa104d5535d84f3393cf9e582099f7ac6e3baba902216d225",
+  "packages": {
+    "appdpi": {
+      "file": "appdpi-2026.12.05-r1.apk",
+      "bytes": 327189,
+      "sha256": "f8abc27a1a5c94720fb6f62b26a9442f4400cdd330aa745766dead1b9f6137ff"
+    },
+    "appdpi-rulepack": {
+      "file": "appdpi-rulepack-20261204.153410-r1.apk",
+      "bytes": 160686,
+      "sha256": "9465185f71c5423a5d933c47d2f526a1b46c3d1029ea061b8d798ae8d2367299"
+    },
+    "appdpi-urlpack": {
+      "file": "appdpi-urlpack-2026.11.29-r4.apk",
+      "bytes": 112676,
+      "sha256": "da2c8f7e4942a33796566c76ee3adb202fa8b76e55793001e9780954b6ba2d1c"
+    },
+    "luci-app-appdpi": {
+      "file": "luci-app-appdpi-2026.12.05-r1.apk",
+      "bytes": 243487,
+      "sha256": "8f93806a66c6d97b5329d4ecb36009945322d5d7f1f1915f2410ece247c85573"
+    },
+    "luci-i18n-appdpi-zh-cn": {
+      "file": "luci-i18n-appdpi-zh-cn-2026.12.05-r1.apk",
+      "bytes": 20800,
+      "sha256": "ea9407b85acada04c5fe0e6b26df972f551896ee2bfbacf43a719180ec05698b"
+    }
+  }
+}

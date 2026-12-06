@@ -1,0 +1,37 @@
+--- a/Makefile
++++ b/Makefile
+@@ -675,7 +675,7 @@
+ 	@./$(BIN) policy add --persist /tmp/appdpi-pol --id 20 --action pipe \
+ 	    --pipe 1 --pri 1 --inip 192.168.1.0/24 --desc 其余走通道 >/dev/null 2>&1
+ 	@./$(BIN) capture --pcap tests/appdpi-e2e.pcap --rulepack rules/panabit.rulepack \
+-	    --persist /tmp/appdpi-pol >/dev/null 2>&1
++	    --persist /tmp/appdpi-pol --block-mode none >/dev/null 2>&1
+ 	@./$(BIN) trafficlog list --persist /tmp/appdpi-pol --hours 1 --json > /tmp/appdpi-tlog.json
+ 	@python3 -c "import json; \
+ 	    recs = [json.loads(l) for l in open('/tmp/appdpi-tlog.json') if l.strip()]; \
+--- a/tests/policy-e2e.sh
++++ b/tests/policy-e2e.sh
+@@ -90,6 +90,20 @@
+ # 回包方向：blkchain 挂在 hook forward，只写一条的话反方向的包照样过
+ echo "$ELEM" | grep -q "1.1.1.1 . tcp . 80 . 192.168.1.100 . 12345" \
+     || { echo "✗ 回包方向的五元组没写进去"; exit 1; }
+-echo "$ELEM" | grep -q "timeout 5m" \
+-    || { echo "✗ 元素没有超时，会长期残留"; exit 1; }
+-echo "✓ nft 里出现双向两条五元组，带 5 分钟超时"
++python3 - "$TABLE" <<'PYTTL'
++import json, subprocess, sys, time
++table=sys.argv[1]
++def elements():
++    obj=json.loads(subprocess.check_output(['nft','-j','list','set','inet',table,'blk4']))
++    sets=[x['set'] for x in obj['nftables'] if 'set' in x]
++    return [x['elem'] for x in sets[0].get('elem',[])]
++elems=elements()
++expected={('192.168.1.100','tcp',12345,'1.1.1.1',80),('1.1.1.1','tcp',80,'192.168.1.100',12345)}
++assert {tuple(e['val']['concat']) for e in elems} == expected, elems
++assert all(e['timeout']==60 and 0 < e['expires'] <= 60 for e in elems), elems
++deadline=time.monotonic()+65
++while elements() and time.monotonic()<deadline:
++    time.sleep(1)
++assert not elements(), 'bidirectional elements did not expire'
++PYTTL
++echo "✓ nft 双向五元组 TTL=60 秒，且实际到期消失"

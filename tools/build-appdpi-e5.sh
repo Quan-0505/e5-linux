@@ -3,9 +3,13 @@
 set -euo pipefail
 TOP=$(cd "$(dirname "$0")/.." && pwd)
 SRC=$TOP/work/appdpi-source-lf
-APPDPI_COMMIT=7c7b291379a37784a02a6ab68e3ba8255129c7b3
-APPDPI_SHORT=7c7b291
+APPDPI_COMMIT=4a39b44d7e9b9f3719ccaed2f7ed050000a8b4e9
+APPDPI_SHORT=4a39b44
 [ "$(cat "$SRC/.source-commit")" = "$APPDPI_COMMIT" ]
+if ! patch -d "$SRC" -p1 -R --dry-run < "$TOP/tools/appdpi-4a39b44-tests.patch" 2>/dev/null; then
+ patch -d "$SRC" -p1 --dry-run < "$TOP/tools/appdpi-4a39b44-tests.patch"
+ patch -d "$SRC" -p1 < "$TOP/tools/appdpi-4a39b44-tests.patch"
+fi
 python3 "$TOP/tools/patch-appdpi-bpf-subkey.py" "$SRC/src/bpf/appdpi_tc.c"
 C_INCLUDE_PATH=/usr/include/x86_64-linux-gnu sh "$SRC/scripts/build-bpf.sh"
 C_INCLUDE_PATH=/usr/include/x86_64-linux-gnu sh "$SRC/scripts/build-bpf.sh" --check
@@ -40,6 +44,7 @@ make -j3 \
   package/appdpi/appdpi-rulepack/compile \
   package/appdpi/appdpi-urlpack/compile \
   V=s \
+  APPDPI_VERSION=2026.12.05 APPDPI_RELEASE=1 \
   APPDFI_SRC_DIR=/source/work/appdpi-source-lf \
   APPDFI_BUILD="$APPDPI_SHORT" \
   RULEPACK_PREBUILT=/source/work/appdpi-source-lf/rules/panabit.rulepack \
