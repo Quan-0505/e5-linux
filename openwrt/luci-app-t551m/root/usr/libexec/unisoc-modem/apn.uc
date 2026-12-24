@@ -1,4 +1,7 @@
 // Profiles contain no modem commands. netifd remains the owner of the bearer.
+// Require the match to cover the input: newer ucode may treat ^/$ as line anchors.
+function whole(s, re) { let m = match(s, re); return m && m[0] === '' + s ? m : null; }
+
 const cfg = 'unisoc_apn';
 export function reconnect(bus,last_error,iface) {
     if(!bus)return false;
@@ -11,7 +14,7 @@ export function reconnect(bus,last_error,iface) {
     return true;
 };
 function fail(error) { return {ok:0,error}; }
-function valid_id(id) { return type(id)=='string' && match(id,/^[A-Za-z0-9_]{1,64}$/); }
+function valid_id(id) { return type(id)=='string' && whole(id,/^[A-Za-z0-9_]{1,64}$/); }
 function auth(p) { return p.auth || 'none'; }
 function credentials(p) {
     let user=p.username || '', password=p.password || '';
@@ -19,7 +22,7 @@ function credentials(p) {
         !match(user+password,/[",\\[:cntrl:]]/) && !match(user+password,/[^ -~]/);
 }
 // Preserve the modem's identifier, including vendor/card letters and padding.
-export function valid_identity(p) { return type(p)=='object' && type(p.iccid)=='string' && match(p.iccid,/^[A-Za-z0-9]{18,22}$/); };
+export function valid_identity(p) { return type(p)=='object' && type(p.iccid)=='string' && whole(p.iccid,/^[A-Za-z0-9]{18,22}$/); };
 function options(p) { return {apn:p.apn || '',pdptype:p.pdptype || 'IP',auth:auth(p),username:p.username || '',password:p.password || '',roaming:p.roaming || p.pdptype || 'IP',attach:p.attach=='1'?'1':'0'}; }
 function same(a,b) { return sprintf('%J',options(a))==sprintf('%J',options(b)); }
 function binding(c,identity) {
@@ -30,7 +33,7 @@ function binding(c,identity) {
 // The small rule list is independently maintained. It deliberately excludes
 // IMS/MMS, IoT/private/test APNs and ambiguous MVNO guesses.
 export function automatic(imsi) {
-    if(type(imsi)!='string' || !match(imsi,/^[0-9]{14,16}$/))return null;
+    if(type(imsi)!='string' || !whole(imsi,/^[0-9]{14,16}$/))return null;
     let numeric=substr(imsi,0,5), apn=null;
     if(numeric in ['46000','46002','46004','46007','46008','46013'])apn='cmnet';
     if(numeric in ['46001','46006','46009','46010','46030'])apn='3gnet';
@@ -43,7 +46,7 @@ export function validate(p) {
        length(p.name)>64 || match(p.name,/[[:cntrl:]]/)) return false;
     let value=p.apn ?? '';
     if(type(value)!='string' || length(value)>100 ||
-       (value!='' && !match(value,/^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/))) return false;
+       (value!='' && !whole(value,/^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/))) return false;
     for(let label in split(value,'.'))if(length(label)>63)return false;
     // Shared IPv4 / dual-stack profiles; no MU300-specific dialer commands.
     return p.pdptype in ['IP','IPV4V6'] && (p.roaming || p.pdptype) in ['IP','IPV4V6'] &&
@@ -74,7 +77,7 @@ export function network_options(c,iface) {
 };
 export function get(c,identity) {
     let iface=c.get('unisoc_modem','main','data_interface') || 'wan';
-    if(!match(iface,/^[A-Za-z0-9_]{1,32}$/) || c.get('network',iface)!='interface' ||
+    if(!whole(iface,/^[A-Za-z0-9_]{1,32}$/) || c.get('network',iface)!='interface' ||
        c.get('network',iface,'proto')!='modemmanager') return fail('apn_unsupported');
     let current=network_options(c,iface);
     let selected=binding(c,identity), resolved=resolve(c,identity,current);
@@ -117,6 +120,7 @@ export function change(c,action,p,reload,identity) {
     let remember=p.remember===true || action=='auto';
     if((action=='apply' || action=='auto') && remember && !valid_identity(identity))return fail('apn_identity');
     let target=action=='apply' && !remember?'network':cfg;
+    let removed=null, previous=null, changed_options=[];
     function failed() { c.revert(target);return fail('apn_storage'); }
     if(action=='save') {
         if(profile && p.password==null)p.password=c.get(cfg,id,'password') || '';
@@ -143,17 +147,31 @@ export function change(c,action,p,reload,identity) {
         } else {
             let settings=c.get_all(cfg,id);
             if(!validate(settings))return fail('apn_invalid');
-            if(binding(c,identity))return fail('apn_scope');
-            if(profile.current)return reload(state.iface)?{ok:1,unchanged:1}:{ok:0,saved:1,error:'apn_reload'};
+            removed=binding(c,identity);
+            if(removed && p.remember!==false)return fail('apn_scope');
+            previous=c.get_all('network',state.iface);
+            if(profile.current && !removed)return reload(state.iface)?{ok:1,unchanged:1}:{ok:0,saved:1,error:'apn_reload'};
             let values={apn:settings.apn || '',iptype:settings.pdptype=='IP'?'ipv4':'ipv4v6',
               allowedauth:settings.auth=='papchap'?['pap','chap']:[auth(settings)],
               username:settings.username || '',password:settings.password || '',
               apn_roaming:settings.roaming || settings.pdptype,
               init_epsbearer:settings.attach=='1'?'connection':'keep',apn_auto:'0'};
-            for(let key,value in values)if(!c.set('network',state.iface,key,value))return failed();
+            for(let key,value in values) {if(!c.set('network',state.iface,key,value))return failed();push(changed_options,key);}
         }
     }
     if(!c.commit(target))return failed();
+    // Global apply supersedes only this SIM's remembered selection. Commit
+    // network first; if unbinding fails, restore only our changed options.
+    if(removed && (!c.delete(cfg,removed['.name']) || !c.commit(cfg))) {
+        c.revert(cfg);
+        let restored=true;
+        for(let key in changed_options) {
+            if(previous[key]==null) {if(c.get('network',state.iface,key)!=null && !c.delete('network',state.iface,key))restored=false;}
+            else if(!c.set('network',state.iface,key,previous[key]))restored=false;
+        }
+        if(!c.commit('network'))restored=false;
+        return fail(restored?'apn_storage':'apn_storage_restore');
+    }
     if((action=='apply' || action=='auto') && !reload(state.iface))return {ok:0,saved:1,error:'apn_reload'};
     return {ok:1,id,pending:action=='apply' || action=='auto'};
 };

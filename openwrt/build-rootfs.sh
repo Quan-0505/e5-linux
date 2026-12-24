@@ -341,6 +341,7 @@ until apk update >/dev/null; do
     sleep $((attempt * 2))
     attempt=$((attempt + 1))
 done
+sh /in/euicc-source/openwrt/upgrade-uhttpd.sh /
 apk add --allow-untrusted /in/block-mount-guarded.apk >/dev/null
 apk_retry add e2fsprogs resize2fs f2fs-tools >/dev/null
 # ModemManager first, from its local file (unsigned): its release is above the
@@ -492,6 +493,7 @@ cp -a /in/overlay/. $R/
 rm -f $R/.device-overlay.json
 # Separate public add-ons: never copy a live device state directory.
 python3 /in/feature-source/tools/stage-network-addons.py --root $R --variant "$E5_VARIANT"
+chmod 0755 $R/etc/init.d/e5-modem-log
 [ -s $R/lib/preinit/31_unisoc_fast_boot ] || { echo "Missing fast-boot preinit policy" >&2; exit 1; }
 chmod 0755 $R/etc/uci-defaults/95-disable-ap-uapsd
 if [ "$CONTAINERS" = 1 ]; then
@@ -571,11 +573,13 @@ rm -f $R/etc/rc.d/*pulseaudio
 # (the cage package kiosk service: cog on http://localhost/, which is LuCI,
 # shown at every boot before the info screen session takes the panel)
 rm -f $R/etc/rc.d/*cage
-for s in e5-hw e5-vendor e5-modemd e5-sipc-wwan e5-telnetd e5-boot-ok e5-sms-notify e5-charge unisoc-battery e5-apn-auto e5-network-recovery e5-mm-state e5-luci e5-audio e5-voice-audio e5-hfp e5-bt bluetoothd dbus modemmanager e5-usb-watch ttyd $screen; do
+for s in e5-hw e5-vendor e5-modemd e5-modem-log e5-sipc-wwan e5-telnetd e5-boot-ok e5-sms-notify e5-charge unisoc-battery e5-apn-auto e5-network-recovery e5-mm-state e5-luci e5-audio e5-voice-audio e5-hfp e5-bt bluetoothd dbus modemmanager e5-usb-watch ttyd $screen; do
     n=$(sed -n "s/^START=//p" $R/etc/init.d/$s)
     ln -sf ../init.d/$s $R/etc/rc.d/S$n$s
 done
 ln -sf ../init.d/e5-modemd $R/etc/rc.d/K09e5-modemd
+ln -sf ../init.d/e5-modem-log $R/etc/rc.d/K08e5-modem-log
+ln -sf ../init.d/unisoc-battery $R/etc/rc.d/K08unisoc-battery
 # no kernel of its own
 rm -rf $R/lib/modules/* $R/boot
 arel=$(cat /in/sa/audio/release)
@@ -701,7 +705,7 @@ python3 /prepare-ext4-tools.py --root /tmp/r --out /out/ext4-tools.tar
 # Ship OpenWrt flock separately because the flash installer BusyBox lacks it.
 python3 /prepare-ext4-tools.py --root /tmp/r --lock-addon-from /out/ext4-tools.tar --out /out/install-lock-tools.tar
 python3 /prepare-f2fs-tools.py --root /tmp/r --out /boot-out/f2fs-tools
-mke2fs -q -t ext4 -L e5-openwrt -m 1 -d /tmp/r /w/$IMG ${MB}M
+mke2fs -q -t ext4 -i 8192 -L e5-openwrt -m 1 -d /tmp/r /w/$IMG ${MB}M
 e2fsck -fn /w/$IMG >/dev/null
 gzip -1 -c /w/$IMG > /out/$IMG.gz.part && mv /out/$IMG.gz.part /out/$IMG.gz
 rm -f /w/$IMG

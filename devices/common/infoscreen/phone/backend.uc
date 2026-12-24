@@ -1,4 +1,7 @@
 'use strict';
+// Require the match to cover the input: newer ucode may treat ^/$ as line anchors.
+function whole(s, re) { let m = match(s, re); return m && m[0] === '' + s ? m : null; }
+
 import { readfile, writefile, rename } from 'fs';
 const CONTACTS = '/etc/e5/contacts.json';
 const AUDIO = '/run/e5-voice-audio';
@@ -33,6 +36,16 @@ return function(ctx) {
 			wake: ctx.uci().get('e5-plugin-phone', 'settings', 'ring_screen') != '0' };
 	}
 	return {
+		'GET /history': function(req) {
+			let raw = readfile('/etc/e5/call-history.json');
+			if (raw == null) return { records: [] };
+			try {
+				let value = json(raw);
+				if (value.version == 1 && type(value.records) == 'array')
+					return { records: slice(value.records, 0, 500) };
+			} catch(e) {}
+			return fail({ error: 'Cannot read call history' }, 500);
+		},
 		'GET /live': function(req) { return live(); },
 		'GET /notifications': function(req) {
 			let a = audio(), list;
@@ -92,7 +105,7 @@ return function(ctx) {
 			let saved = [];
 			for (let c in list) {
 				let name = trim(`${c?.name ?? ''}`), number = `${c?.number ?? ''}`;
-				if (length(name) > 40 || !match(number, /^\+?[0-9*#]{3,32}$/))
+				if (length(name) > 40 || !whole(number, /^\+?[0-9*#]{3,32}$/))
 					return fail({ ok: false, error: 'Invalid contact name or number' }, 400);
 				push(saved, { name, number });
 			}

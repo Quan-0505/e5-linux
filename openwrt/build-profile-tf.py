@@ -86,6 +86,10 @@ def main():
         link = root / 'etc/rc.d' / name
         if not link.is_symlink() or os.readlink(link) != '../init.d/e5-modemd' or not link.is_file():
             raise ValueError('CP assert recovery service is not enabled: ' + name)
+    for name in ('S23e5-modem-log', 'K08e5-modem-log'):
+        link = root / 'etc/rc.d' / name
+        if not link.is_symlink() or os.readlink(link) != '../init.d/e5-modem-log' or not link.is_file():
+            raise ValueError('CP log drain service is not enabled: ' + name)
     helpers = {}
     for n, target in (('logdw', 'opt/e5/bin/logdw'), ('e5-vibrate', 'usr/bin/e5-vibrate'),
                       ('e5-ctl-raw', 'opt/e5/e5-ctl-raw'), ('e5-modemd', 'usr/sbin/e5-modemd'),
@@ -111,6 +115,7 @@ def main():
         '-v', f'{TOP / "out/openwrt"}:/modem:ro',
         '-v', f'{a.wifi_apks.resolve()}:/wifi-sae:ro',
         '-v', f'{a.iwinfo_apks.resolve()}:/iwinfo-ap-scan:ro',
+        '-v', f'{TOP / "openwrt/upgrade-uhttpd.sh"}:/upgrade-uhttpd.sh:ro',
         '--entrypoint', '/bin/sh', a.apk_image, '-ec',
         # Match the existing MU300 builder: transient index/download failures
         # retry in this staging tree, without restarting every model's package.
@@ -124,6 +129,7 @@ def main():
         'ucode /target/usr/libexec/unisoc-modem/limit-wifi-widths /target && '
         # Incremental builds must also add newly mandatory packages to old bases.
         'apk_retry --root /target update >/dev/null && '
+        'sh /upgrade-uhttpd.sh /target && '
         'apk_retry --root /target --no-scripts add dnsmasq-full ttyd luci-app-ttyd luci-i18n-ttyd-zh-cn luci-i18n-ttyd-tr iw-full '
         'python3-openssl ca-bundle rpcd-mod-ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci ucode-mod-uloop ucode-mod-rtnl ucode-mod-nl80211 && '
         'sh /target/usr/libexec/e5-ttyd-bind /target && '
@@ -264,7 +270,8 @@ def main():
         feature.write_text(json.dumps(data, indent=2) + '\n')
     audit(root, a.profile, release)
     image = a.work / 'openwrt.ext4'
-    run('mke2fs', '-q', '-t', 'ext4', '-L', 'e5-openwrt', '-m', '1', '-d', root, image, '2048M')
+    # resize2fs preserves this inode density when growing onto the full TF.
+    run('mke2fs', '-q', '-t', 'ext4', '-i', '8192', '-L', 'e5-openwrt', '-m', '1', '-d', root, image, '2048M')
     run('e2fsck', '-fn', image)
     with (files / 'openwrt.ext4.gz').open('wb') as out:
         run('gzip', '-1', '-c', image, stdout=out)

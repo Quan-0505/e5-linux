@@ -20,6 +20,9 @@
 
 'use strict';
 
+// Require the match to cover the input: newer ucode may treat ^/$ as line anchors.
+function whole(s, re) { let m = match(s, re); return m && m[0] === '' + s ? m : null; }
+
 return function(ctx) {
 
 const L = (zh, en) => ({ zh, en });
@@ -77,6 +80,7 @@ const network = {
              value:c.get('e5-sim','main','card') ?? `${ctx.sim_card()}`,
              options:[{value:'0',label:'SIM 1'},{value:'1',label:'SIM 2'}],
              note:L('切换后重新连接网络','Reconnects after switching')},
+            {id:'sim_pin',type:'category',category:'sim_pin',label:L('SIM PIN 管理','SIM PIN management')},
             {id:'apn',type:'category',category:'apn',label:L('接入点 APN','Access points (APN)'),
              note:L('与网页共用，按当前上网卡保存','Shared with the web; saved for the current data SIM')},
             ...map([0,1], n=>({id:'sim_radio'+n,type:radio_policy.ok?'toggle':'info',confirm:true,slot:`${n}`,
@@ -564,6 +568,24 @@ const usb_cat = {
 	}
 };
 
+/* ---------- shared hotspot idle policy ---------- */
+const wifi_sleep = {
+    id:'wifi_sleep',label:L('Wi-Fi 休眠','Wi-Fi sleep'),
+    items:function() {
+        let s=ctx.sh_json('/usr/bin/ucode /usr/libexec/unisoc-modem/wifi-sleep get');
+        let labels=[L('5 分钟','5 minutes'),L('10 分钟（默认）','10 minutes (default)'),L('30 分钟','30 minutes'),L('1 小时','1 hour'),L('2 小时','2 hours'),L('不休眠','Never')];
+        return [{id:'minutes',type:s?.ok && s.supported ? 'choice':'info',label:L('Wi-Fi 休眠','Wi-Fi sleep'),
+            value:s?.ok && s.supported ? `${s.minutes}`:'--',reload:true,
+            options:map([5,10,30,60,120,0],(n,i)=>({value:`${n}`,label:labels[i]})),
+            note:L('使用电池且无人连接时关闭热点，亮屏即唤醒。接电不休眠；手动关闭的热点不会开启。','Sleep on battery when no clients are connected; waking the screen restores Wi-Fi. External power prevents sleep; manually disabled hotspots stay off.')}];
+    },
+    set:function(id,value) {
+        if(id!='minutes' || !whole(''+value,/^(0|5|10|30|60|120)$/))return 'Invalid Wi-Fi sleep time';
+        let r=ctx.sh_json('/usr/bin/ucode /usr/libexec/unisoc-modem/wifi-sleep set '+value);
+        return r?.ok ? null : L('休眠设置保存失败','Unable to save sleep settings');
+    }
+};
+
 /* ---------- about ---------- */
 
 const about = {
@@ -589,12 +611,12 @@ const about = {
 
 // (the devices category is its own view: /api/devices)
 // (the AT page is its own view as well: /api/at, /api/at/presets)
-return [ network, {id:'apn',parent:'network',label:L('接入点 APN','Access points (APN)'),view:'apn'},
+return [ network, {id:'sim_pin',parent:'network',label:L('SIM PIN 管理','SIM PIN management'),view:'pin'}, {id:'apn',parent:'network',label:L('接入点 APN','Access points (APN)'),view:'apn'},
          { id: 'at', label: L('AT 指令', 'AT commands'), view: 'at' },
          { id: 'devices', label: L('设备管理', 'Devices'), view: 'devices' },
          { id: 'appmgr', label: L('应用管理', 'Apps'), view: 'apps' },
          ...(ctx.run('command -v bluetoothctl >/dev/null 2>&1') == 0
              ? [ { id: 'bluetooth', label: L('蓝牙', 'Bluetooth'), view: 'bluetooth' } ] : []),
-         charge, notify, ...(has_sound ? [ sound ] : []), screen, usb_cat, system_cat, traffic_records, about ];
+         wifi_sleep, charge, notify, ...(has_sound ? [ sound ] : []), screen, usb_cat, system_cat, traffic_records, about ];
 
 };

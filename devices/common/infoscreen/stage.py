@@ -4,6 +4,7 @@ import json
 import hashlib
 import re
 import runpy
+import shutil
 
 HERE = Path(__file__).resolve().parent
 
@@ -120,6 +121,7 @@ def sources():
 			}
 			T551M.status(st);
 			stAPNSync(st);
+			stPINNoticeSync(st);
 			applyTouch();''')
     app = replace(app, "\tpage = (n + pages.length) % pages.length;", "\tpage = (n + pages.length) % pages.length;\n\tT551M.page(page);")
     app = replace(app, '\t\tif (!st.screen.donate_seen) donateOnce();', '\t\tif (!st.screen.donate_seen) post(\'donate-seen\');')
@@ -219,7 +221,7 @@ function status() {''')
     # deploy.  Name the assets with a digest of their content, so the URL changes
     # whenever any of them changes.
     served = {
-        'app.js': app + '\n' + (HERE / 'apn.js').read_text(encoding='utf-8'),
+        'app.js': app + '\n' + (HERE / 'apn.js').read_text(encoding='utf-8') + '\n' + (HERE / 'sim-pin.js').read_text(encoding='utf-8'),
         'mobile.js': (HERE / 'mobile.js').read_text(encoding='utf-8'),
         'calls.js': (HERE / 'calls.js').read_text(encoding='utf-8'),
         'transport.js': (HERE / 'transport.js').read_text(encoding='utf-8'),
@@ -233,6 +235,8 @@ function status() {''')
     for name in served:
         index = index.replace('"%s"' % name, '"%s?v=%s"' % (name, digest))
     index = replace(index, '<section class="page" data-title="adv_info">', '<section class="page" data-title="adv_info"><div id="ad-freshness" hidden></div>')
+    api = replace(api, 'function ubus_call(obj, method, args) {',
+                  (HERE / 'sim-pin.uc').read_text(encoding='utf-8') + '\nfunction ubus_call(obj, method, args) {')
     return {'www/app.js': served['app.js'], 'api.uc': api, 'settings.uc': settings, 'www/index.html': index,
             'xkb/rules/e5': (HERE / 'xkb/rules/e5').read_text(encoding='utf-8'),
             'xkb/symbols/e5': (HERE / 'xkb/symbols/e5').read_text(encoding='utf-8'),
@@ -275,6 +279,27 @@ def stage(root, profile=None):
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes((HERE / source).read_bytes().replace(b'\r\n', b'\n'))
         dest.chmod(0o755)
+    # Screen-only updates must carry the shared idle policy as well as its UI.
+    # All configuration remains user-owned; the backend supplies the 10-minute
+    # default on upgrades without replaying consumed uci-defaults scripts.
+    app = HERE.parents[2] / 'openwrt/luci-app-t551m/root'
+    for name in ('usr/libexec/unisoc-modem/wifi-sleep',
+                 'usr/libexec/unisoc-modem/wifi-sleep.uc',
+                 'usr/libexec/unisoc-modem/wifi-sleep-input.uc',
+                 'usr/share/unisoc-wifi-sleep/keys',
+                 'etc/init.d/unisoc-wifi-sleep',
+                 'etc/hotplug.d/input/90-unisoc-wifi-sleep',
+                 'etc/hotplug.d/power_supply/90-unisoc-wifi-sleep',
+                 'etc/hotplug.d/extcon/90-unisoc-wifi-sleep'):
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((app/name).read_bytes().replace(b'\r\n',b'\n'))
+        target.chmod(0o644 if name.startswith('usr/share/') or name.endswith('.uc') else 0o755)
+    if __import__('os').name != 'nt':
+        for name in ('S97unisoc-wifi-sleep','K01unisoc-wifi-sleep'):
+            target=root/'etc/rc.d'/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            if not target.is_symlink() and not target.exists():target.symlink_to('../init.d/unisoc-wifi-sleep')
     # Apply the existing board-owned browser scale during shared/screen-only
     # staging too; installing a generic session must not discard that setting.
     if profile in ('yuanhang41s', 'changxing60'):
@@ -290,6 +315,9 @@ def stage(root, profile=None):
     # required by the phone app; do not ship a picker with an old backend.
     repo = HERE.parents[2]
     for name, source in {
+        'usr/libexec/e5-call-history': repo / 'openwrt/overlay/usr/libexec/e5-call-history',
+        'usr/share/e5/call-history.uc': repo / 'openwrt/overlay/usr/share/e5/call-history.uc',
+        'usr/libexec/unisoc-modem/call-notify': repo / 'openwrt/luci-app-t551m/root/usr/libexec/unisoc-modem/call-notify',
         'usr/libexec/e5-hfp': repo / 'openwrt/overlay/usr/libexec/e5-hfp',
         'usr/libexec/e5-volume': repo / 'openwrt/overlay/usr/libexec/e5-volume',
         'usr/libexec/e5-call-volume': repo / 'openwrt/overlay/usr/libexec/e5-call-volume',
@@ -306,7 +334,7 @@ def stage(root, profile=None):
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.read_bytes().replace(b'\r\n', b'\n'))
-        target.chmod(0o644 if name.startswith('etc/sysctl.d/') else 0o755)
+        target.chmod(0o644 if name.startswith(('etc/sysctl.d/', 'usr/share/')) else 0o755)
     for name in ('e5_call_events.py', 'e5_screen_rpc.py', 'e5_power_events.py'):
         (root / 'usr/lib/e5' / name).unlink(missing_ok=True)
     # All screen-capable profiles and shared screen updates use these same ELFs.
@@ -331,18 +359,23 @@ def stage(root, profile=None):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.read_bytes())  # wheel must stay byte-identical
         target.chmod(0o644)
+    # The integrated phone is firmware code, not retained plugin data. Replace
+    # the legacy per-app symlink, without following it into a user's /etc tree.
+    web = root / 'usr/share/e5-infoscreen/www/plugins/phone'
+    if web.is_symlink():
+        web.unlink()
+    elif web.exists():
+        shutil.rmtree(web)  # Only this firmware-owned app inside the staging root.
+    web.parent.mkdir(parents=True, exist_ok=True)
+    web.symlink_to('../../builtin/phone')
+    builtin = root / 'usr/share/e5-infoscreen/builtin/phone'
+    builtin.mkdir(parents=True, exist_ok=True)
     for source in (HERE / 'phone').iterdir():
         if not source.is_file():
             continue
-        target = root / 'etc/e5-infoscreen/plugins/phone' / source.name
-        target.parent.mkdir(parents=True, exist_ok=True)
+        target = builtin / source.name
         target.write_bytes(source.read_bytes().replace(b'\r\n', b'\n'))
         target.chmod(0o644)
-        # Archive/browser fixture roots have no upstream plugin symlink yet.
-        web = root / 'usr/share/e5-infoscreen/www/plugins/phone'
-        if not web.is_symlink():
-            web.mkdir(parents=True, exist_ok=True)
-            (web / source.name).write_bytes(target.read_bytes())
     # Attributed eSIM screen frontend, backed by the same firmware-owned jobs
     # and AT queues as LuCI. No embedded package installer or second AT reader.
     for source in (HERE / 'esim').iterdir():
