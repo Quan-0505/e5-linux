@@ -23,6 +23,32 @@ assert 'validate -c "$config_dir/" --state "$state_db" --json' in service
 assert 'procd_set_param env NETNS_LINK=veth' in service
 assert 'wing.db' in service and 'daed.db' in service
 
+menu_path = TOP / 'openwrt/network-addons/overlay/usr/share/luci/menu.d/luci-app-daed.json'
+acl_path = TOP / 'openwrt/network-addons/overlay/usr/share/rpcd/acl.d/luci-app-daed.json'
+console_path = TOP / 'openwrt/network-addons/overlay/www/luci-static/resources/view/daed/console.js'
+legacy_view = TOP / 'openwrt/network-addons/overlay/www/luci-static/resources/view/network-addons/daed.js'
+assert menu_path.is_file() and acl_path.is_file() and console_path.is_file()
+assert not legacy_view.exists(), 'Legacy network-addons/daed.js must be removed'
+menu = json.loads(menu_path.read_text(encoding='utf-8'))
+assert 'admin/services/daed' not in menu
+expected_daed_keys = {
+    'admin/status/daed',
+    'admin/status/daed/overview',
+    'admin/status/daed/log',
+    'admin/status/daed/config',
+    'admin/status/daed/dns',
+    'admin/status/daed/routing',
+    'admin/status/daed/group',
+    'admin/status/daed/node',
+    'admin/status/daed/subscription',
+}
+assert set(menu) == expected_daed_keys
+for key, entry in menu.items():
+    assert entry['action']['path'] == 'daed/console', key
+    assert 'luci-mod-system-init' in entry['depends']['acl'], key
+acl = json.loads(acl_path.read_text(encoding='utf-8'))
+assert 'luci-app-daed' in acl and 'daed' in acl['luci-app-daed']['read']['uci']
+
 with tempfile.TemporaryDirectory() as temp:
     tmp = Path(temp)
     root = tmp / 'root'
@@ -42,6 +68,21 @@ with tempfile.TemporaryDirectory() as temp:
             tar.add(root, arcname='.')
     pack()
     module.verify(archive)
+    for required in (
+        'usr/share/daed/web/embed-luci.css',
+        'usr/share/daed/web/embed-luci.js',
+        'www/luci-static/resources/view/daed/console.js',
+    ):
+        target = root / required
+        saved = target.read_bytes()
+        target.unlink()
+        pack()
+        try:
+            module.verify(archive)
+            raise RuntimeError('Missing required asset incorrectly accepted: ' + required)
+        except (AssertionError, KeyError):
+            pass
+        target.write_bytes(saved)
     p = root / 'usr/bin/daed'
     real = p.read_bytes()
     p.write_bytes(real[:-1] + bytes([real[-1] ^ 1]))

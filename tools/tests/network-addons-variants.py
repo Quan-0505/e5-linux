@@ -59,7 +59,13 @@ with tempfile.TemporaryDirectory() as temp:
     daemon = bytes(daemon)
     (work / 'daed').write_bytes(daemon)
     (work / 'web').mkdir()
-    (work / 'web/index.html').write_text('<!doctype html><title>fixture</title>')
+    (work / 'web/index.html').write_text(
+        '<!doctype html><head><title>fixture</title>'
+        '<link rel="stylesheet" href="./embed-luci.css">'
+        '<script defer src="./embed-luci.js"></script></head>'
+    )
+    (work / 'web/embed-luci.css').write_text('html.openwrt-luci-embed aside { display: none !important; }\n')
+    (work / 'web/embed-luci.js').write_text('/* fixture embed js */\n')
     for name in ('geoip.dat', 'geosite.dat'):
         (work / name).write_bytes((name.encode() + b'\0') * 50001)
 
@@ -113,12 +119,35 @@ with tempfile.TemporaryDirectory() as temp:
     # Standard E5 keeps NodeBaby and does not carry the WPS variant marker.
     set_metadata('standard')
     standard = root_fixture('standard')
+    stale_daed = standard / 'www/luci-static/resources/view/network-addons/daed.js'
+    stale_daed.parent.mkdir(parents=True, exist_ok=True)
+    stale_daed.write_text('legacy daed view fixture\n')
     with patch.object(Path, 'symlink_to', fixture_symlink):
         addons.stage(standard, 'standard')
     assert (standard / 'usr/local/owjdxb/bin/owjdxb').is_file()
     assert not (standard / 'etc/e5/device-variant').exists()
+    assert not stale_daed.exists()
+    assert (standard / 'usr/share/daed/web/embed-luci.css').is_file()
+    assert (standard / 'usr/share/daed/web/embed-luci.js').is_file()
+    assert (standard / 'usr/share/rpcd/acl.d/luci-app-daed.json').is_file()
+    assert (standard / 'www/luci-static/resources/view/daed/console.js').is_file()
     pack(standard, temp / 'standard-root.tar', 'standard')
     addons.verify(temp / 'standard-root.tar', 'standard')
+    for required in (
+        'usr/share/daed/web/embed-luci.css',
+        'usr/share/daed/web/embed-luci.js',
+        'www/luci-static/resources/view/daed/console.js',
+    ):
+        missing_path = standard / required
+        backup = missing_path.read_bytes()
+        missing_path.unlink()
+        pack(standard, temp / 'standard-missing.tar', 'standard')
+        try:
+            addons.verify(temp / 'standard-missing.tar', 'standard')
+            raise AssertionError('Missing required OpenWrt embed/LuCI file accepted: ' + required)
+        except (AssertionError, KeyError):
+            pass
+        missing_path.write_bytes(backup)
 
     # A WPS update from an older standard image removes stale NodeBaby files.
     set_metadata('wps')

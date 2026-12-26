@@ -67,6 +67,11 @@ def fetch(variant=None):
         assert len(data) > 100000 and not data.lstrip().startswith(b'<'), 'Invalid bundled public geodata'
         metadata['geo_sha256'][name] = sha(data)
     assert (WORK / 'web/index.html').is_file(), 'Rust DaedNext web UI missing'
+    index_html = (WORK / 'web/index.html').read_text(encoding='utf-8')
+    assert 'embed-luci.css' in index_html and 'embed-luci.js' in index_html, 'OpenWrt embed loader missing from web/index.html'
+    for embed_asset in ('embed-luci.css', 'embed-luci.js'):
+        asset_path = WORK / 'web' / embed_asset
+        assert asset_path.is_file() and asset_path.stat().st_size > 0, f'Rust DaedNext {embed_asset} missing'
     metadata['nodebaby_software_files'] = [name for name, _, _ in nodebaby_files()]
     # The internal updater snapshots selected settings from the running image.
     # Preserve NodeBaby identity/state, but never restore the old Go daemon's
@@ -143,6 +148,9 @@ def stage(root, variant=None):
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
         dest.chmod(mode)
+    stale_daed_view = root / 'www/luci-static/resources/view/network-addons/daed.js'
+    if stale_daed_view.is_symlink() or stale_daed_view.is_file():
+        stale_daed_view.unlink()
     if variant == 'wps':
         # The WPS image intentionally has no NodeBaby. Remove any stale files
         # from a reused base tree, while retaining their names in the snapshot
@@ -217,6 +225,28 @@ def verify(archive, variant=None):
         for program in ['tc', 'ip']:
             assert any(prefix + program in members for prefix in ['usr/sbin/', 'sbin/', 'usr/bin/', 'bin/']), 'Missing networking dependency: ' + program
         assert 'usr/share/daed/web/index.html' in members, 'Missing Rust DaedNext UI'
+        assert 'usr/share/daed/web/embed-luci.css' in members, 'Missing Rust DaedNext embed-luci.css'
+        assert 'usr/share/daed/web/embed-luci.js' in members, 'Missing Rust DaedNext embed-luci.js'
+        assert 'usr/share/luci/menu.d/luci-app-daed.json' in members, 'Missing LuCI daed menu'
+        assert 'usr/share/rpcd/acl.d/luci-app-daed.json' in members, 'Missing LuCI daed ACL'
+        assert 'www/luci-static/resources/view/daed/console.js' in members, 'Missing LuCI daed console view'
+        assert 'www/luci-static/resources/view/network-addons/daed.js' not in members, 'Legacy LuCI daed view still present'
+        daed_menu = json.loads(tar.extractfile(members['usr/share/luci/menu.d/luci-app-daed.json']).read().decode('utf-8'))
+        expected_menu_keys = {
+            'admin/status/daed',
+            'admin/status/daed/overview',
+            'admin/status/daed/log',
+            'admin/status/daed/config',
+            'admin/status/daed/dns',
+            'admin/status/daed/routing',
+            'admin/status/daed/group',
+            'admin/status/daed/node',
+            'admin/status/daed/subscription',
+        }
+        assert set(daed_menu) == expected_menu_keys, 'Unexpected LuCI daed menu keys'
+        for key, entry in daed_menu.items():
+            assert entry.get('action', {}).get('path') == 'daed/console', 'Unexpected LuCI daed view path: ' + key
+            assert 'luci-mod-system-init' in entry.get('depends', {}).get('acl', []), 'Missing ACL dependency: ' + key
     cfg = (TOP / 'upstream/out-release/config').read_text()
     for option in ['NETKIT', 'VETH', 'BPF_SYSCALL', 'BPF_JIT', 'DEBUG_INFO_BTF', 'NET_CLS_ACT', 'NET_CLS_BPF', 'NET_SCH_INGRESS', 'NET_ACT_BPF', 'TUN']:
         assert f'CONFIG_{option}=y' in cfg.splitlines(), 'Required kernel capability dropped: ' + option
